@@ -1,0 +1,125 @@
+//
+precision highp int;
+precision mediump float;
+
+varying vec3 v_vert_pos;
+
+uniform vec3 fog_color;
+uniform vec3 mat_ambient;
+uniform vec3 mat_diffuse;
+uniform vec3 mat_specular;
+uniform vec3 mat_emissive;
+uniform float glossiness;
+uniform float alpha;
+uniform float alpha_cutoff;
+uniform float gametime;
+uniform int flags;
+
+#ifdef TEX0
+uniform sampler2D tex0;
+varying vec2 v_uv0;
+#endif
+#ifdef TEX1
+uniform sampler2D tex1;
+varying vec2 v_uv1;
+#endif
+#ifdef TEX2
+uniform sampler2D tex2;
+varying vec2 v_uv2;
+#endif  
+#ifdef TEX3
+uniform sampler2D tex3;
+varying vec2 v_uv3;
+#endif
+
+#ifdef HAS_NORMAL
+varying vec3 v_norm;
+#endif
+
+varying vec2 v_distance;
+
+uniform vec4 sculpt_radius;
+uniform vec4 crop_selection;
+uniform vec2 window_size;
+
+void main(void)
+{
+	vec4 color;
+	if((flags & 2) != 0)
+	{
+		if((flags & 4) != 0)
+		{
+			color = vec4(0.5,0,0,1);
+			vec2 v1 = gl_FragCoord.xy;
+			v1.x = (v1.x / window_size.x) * 2.0 - 1.0;
+			v1.y = (v1.y / window_size.y) * 2.0 - 1.0;
+			v1.x -= sculpt_radius[2];
+			v1.x *= sculpt_radius[0];
+			v1.y += sculpt_radius[3];
+			if(length(v1) < sculpt_radius[1])
+				color = vec4(1,0,0,1);
+			else
+				color = vec4(0.5,0,0,1);
+		}
+		else
+		{
+			color = vec4(1,0,0,1);
+			if((flags & 8) != 0)
+			{
+				if(gl_FragCoord.x < crop_selection[0] || gl_FragCoord.x > crop_selection[2] || gl_FragCoord.y < crop_selection[1] || gl_FragCoord.y > crop_selection[3])
+					color.a = 0;
+			}
+		}
+
+	}
+	else
+	{
+		color = vec4(mat_ambient, alpha);
+#ifdef TEX0
+		//base
+		if((flags & 16) != 0)
+			color *= texture2D(tex0, v_uv0.xy);
+#endif
+#ifdef TEX1
+		//dark
+		if((flags & 32) != 0)
+			color *= texture2D(tex1, v_uv1.xy);
+#endif
+#ifdef TEX2
+		//detail
+		if((flags & 64) != 0)
+		{
+			vec4 d1 = texture2D(tex2, v_uv2.xy);
+			d1.rgb *= 2;
+			color *= d1;
+		}
+#endif
+#ifdef TEX3
+		color *= texture2D(tex3, v_uv3.xy);
+#endif
+
+
+		color = mix(vec4(fog_color, color.a), color, v_distance[0]);	//fog
+		color.a *= v_distance[1];	//distance alpha
+
+	}
+
+	if((flags & 8) != 0)
+	{
+//		if(v_vert_pos2.x < crop_selection[0] || v_vert_pos2.x > crop_selection[2] || v_vert_pos2.y < -crop_selection[1] || v_vert_pos2.y > -crop_selection[3])
+		if(gl_FragCoord.x < crop_selection[0] || gl_FragCoord.x > crop_selection[2] || gl_FragCoord.y < crop_selection[1] || gl_FragCoord.y > crop_selection[3])
+			color.rgb *= 0.4;
+	}
+
+//	if((flags & 1) != 0)
+//	{
+//		color.a = 1;
+//		color.g = 1;
+//	}
+
+
+	if(color.a <= alpha_cutoff)
+		discard;
+
+	gl_FragColor = color;
+}
